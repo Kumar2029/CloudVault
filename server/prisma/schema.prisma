@@ -1,0 +1,239 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  avatar    String?
+  storageUsed BigInt @default(0)
+  storageLimit BigInt @default(5368709120)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  files     File[]
+  folders   Folder[]
+  shares    Share[]
+  activities Activity[]
+  uploadSessions UploadSession[]
+  organizations Organization[]
+  memberships WorkspaceMember[]
+}
+
+model Folder {
+  id        String   @id @default(uuid())
+  name      String
+  parentId  String?
+  parent    Folder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  Folder[] @relation("FolderTree")
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  files     File[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, parentId])
+}
+
+model File {
+  id           String   @id @default(uuid())
+  name         String
+  originalName String
+  mimeType     String
+  size         BigInt
+  storagePath  String
+  sha256       String?
+  folderId     String?
+  folder       Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId  String?
+  workspace    Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  storedObjectId String?
+  storedObject StoredObject? @relation(fields: [storedObjectId], references: [id], onDelete: SetNull)
+  isTrashed    Boolean  @default(false)
+  trashedAt    DateTime?
+  tags         String[] @default([])
+  isFavorite   Boolean  @default(false)
+  version      Int      @default(1)
+  thumbnailPath String?
+  previewPath  String?
+  shares       Share[]
+  activities   Activity[]
+  versions     FileVersion[]
+  fileMetadata FileMetadata?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId, folderId])
+  @@index([userId, isTrashed])
+  @@index([sha256])
+  @@index([workspaceId])
+}
+
+enum RoleType {
+  owner
+  admin
+  editor
+  uploader
+  viewer
+  auditor
+}
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  workspaces Workspace[]
+  createdAt DateTime @default(now())
+}
+
+model Workspace {
+  id             String   @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  storageLimit   BigInt   @default(10737418240)
+  storageUsed    BigInt   @default(0)
+  members        WorkspaceMember[]
+  files          File[]
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        RoleType
+  permissions String[] @default([])
+  members     WorkspaceMember[]
+}
+
+model WorkspaceMember {
+  id          String   @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId      String
+  role        Role     @relation(fields: [roleId], references: [id])
+  joinedAt    DateTime @default(now())
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+model FileVersion {
+  id          String   @id @default(uuid())
+  fileId      String
+  file        File     @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  version     Int
+  storagePath String
+  size        BigInt
+  sha256      String?
+  createdAt   DateTime @default(now())
+
+  @@index([fileId, version])
+}
+
+model StoredObject {
+  id             String   @id @default(uuid())
+  sha256         String   @unique
+  storageKey     String
+  size           BigInt
+  referenceCount Int      @default(1)
+  files          File[]
+  createdAt      DateTime @default(now())
+
+  @@index([storageKey])
+}
+
+model FileMetadata {
+  id            String   @id @default(uuid())
+  fileId        String   @unique
+  file          File     @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  width         Int?
+  height        Int?
+  duration      Float?
+  codec         String?
+  bitrate       Int?
+  pageCount     Int?
+  author        String?
+  camera        String?
+  extractedText String?
+  metadata      Json     @default("{}")
+  createdAt     DateTime @default(now())
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  userId         String?
+  action         String
+  targetResource String?
+  targetId       String?
+  ipAddress      String?
+  userAgent      String?
+  oldValue       Json?
+  newValue       Json?
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([action])
+}
+
+model UploadSession {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  filename       String
+  totalChunks    Int
+  uploadedChunks Int[]    @default([])
+  status         String   @default("pending")
+  fileSize       BigInt
+  mimeType       String
+  folderId       String?
+  checksum       String?
+  createdAt      DateTime @default(now())
+  completedAt    DateTime?
+
+  @@index([userId, status])
+}
+
+model Share {
+  id          String    @id @default(uuid())
+  fileId      String
+  file        File      @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token       String    @unique
+  password    String?
+  permission  String    @default("view") // view, download
+  expiresAt   DateTime?
+  isActive    Boolean   @default(true)
+  downloads   Int       @default(0)
+  createdAt   DateTime  @default(now())
+
+  @@index([token])
+}
+
+model Activity {
+  id        String   @id @default(uuid())
+  action    String   // upload, download, delete, share, rename, move
+  fileId    String?
+  file      File?    @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  details   String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}

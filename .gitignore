@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+
+# Environment
+server/.env
+client/.env
+
+# Uploads & temp
+uploads/
+temp/
+
+# Build output
+client/build/
+
+# Docker volumes
+pgdata/
+minio_data/
+
+# IDE
+.vscode/
+.idea/
+.kiro/
+
+# Docs (internal)
+PRD-Online-File-Management-System.md
+PROJECT_DESCRIPTION.md
+DETAILED_DESCRIPTION.md
+cloudvault-session.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Coverage
+coverage/
